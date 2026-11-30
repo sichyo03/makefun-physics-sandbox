@@ -27,12 +27,22 @@ if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), joi
 
 // Everything handed in must be world-readable (files 0644, folders 0755): the
 // grader collects /output as another user, and a 0600 file would be refused.
+// Best-effort only: the output directory itself may belong to another user in
+// the grader's container, and chmod on it would fail with EPERM — the files
+// this program writes are its own, so their chmod still lands.
+function safeChmod(path: string, mode: number): void {
+  try {
+    chmodSync(path, mode);
+  } catch {
+    // Not ours to chmod (e.g. a foreign-owned /output): leave its mode as is.
+  }
+}
 function makeWorldReadable(dir: string): void {
-  chmodSync(dir, 0o755);
+  safeChmod(dir, 0o755);
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) makeWorldReadable(path);
-    else if (entry.isFile()) chmodSync(path, 0o644);
+    else if (entry.isFile()) safeChmod(path, 0o644);
   }
 }
 makeWorldReadable(out);
@@ -53,7 +63,7 @@ try {
     join(out, 'dossier.json'),
     buildDossier(out, caps),
   );
-  chmodSync(join(out, 'dossier.json'), 0o644);
+  safeChmod(join(out, 'dossier.json'), 0o644);
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The
