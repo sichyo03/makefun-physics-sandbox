@@ -156,10 +156,24 @@ function runGame() {
       }
       if (body) {
         state.selected = body;
-        dragBody = body;
-        dragOffset = { x: body.x - pointer.x, y: body.y - pointer.y };
-        if (state.mode === 'build') world.beginEdit();
-        state.engine.wake(body);
+        const lock = world.goalLockFor(body);
+        if (lock) {
+          // Locked challenge furniture: selectable so the click reads,
+          // but never dragged in either mode — hauling the payload or
+          // orb to its goal by hand (teleport in build mode, mouse
+          // force in play mode) would win with no build at all. The
+          // lock also covers parts joined to the goal body: hauling
+          // its welded or roped partner by hand is the same haul one
+          // step removed, so the drag never starts for them either.
+          if (lock === body) world.explainGoalLock(body);
+          else world.explainJoinedLock(lock);
+        } else {
+          dragBody = body;
+          state.heldBody = body;
+          dragOffset = { x: body.x - pointer.x, y: body.y - pointer.y };
+          if (state.mode === 'build') world.beginEdit();
+          state.engine.wake(body);
+        }
       } else if (state.mode === 'build') {
         world.spawnAt(state.tool.partId, snapped(pointer.x), snapped(pointer.y), ghostAngle);
       }
@@ -168,7 +182,10 @@ function runGame() {
       const body = state.engine.queryPoint(pointer.x, pointer.y);
       if (body) world.deleteBody(body);
     }
-    if (edges.justUp) dragBody = null;
+    if (edges.justUp) {
+      dragBody = null;
+      state.heldBody = null;
+    }
     if (dragBody && pointer.down) {
       if (state.mode === 'build') {
         world.moveBody(dragBody, snapped(pointer.x + dragOffset.x), snapped(pointer.y + dragOffset.y));
@@ -235,6 +252,9 @@ function runGame() {
           ghostAngle += delta;
         }
       }
+      if (pressed.has('KeyF') && state.selected && state.selected.kind === 'motor') {
+        world.flipMotor(state.selected);
+      }
       if ((pressed.has('KeyZ') && (input.isHeld('ControlLeft') || input.isHeld('ControlRight'))) || pressed.has('KeyU')) world.undo();
       if (pressed.has('KeyC')) world.clearPlayerParts();
       if ((pressed.has('Delete') || pressed.has('Backspace')) && state.selected) world.deleteBody(state.selected);
@@ -256,16 +276,23 @@ function runGame() {
         accumulator -= STEP;
         guard += 1;
         if (events.impacts.length) {
-          const loudest = events.impacts.reduce((m, i) => Math.max(m, i.strength), 0);
-          if (loudest > 1.2) audio.thud(loudest);
+          // Loudness follows approach speed, like the dust: resting contacts
+          // (20-40 px/s) stay silent, real hits thud.
+          const loudest = events.impacts.reduce((m, i) => Math.max(m, i.speed), 0);
+          if (loudest >= 70) audio.thud(loudest);
         }
         if (events.explosions.length) audio.explosion();
         if (events.pops.length) audio.pop();
         if (events.wonNow) {
           audio.jingle(true);
-          progress[world.state.challengeId] = true;
+          // Keep the best star count per challenge; older saves stored plain true.
+          const id = world.state.challengeId;
+          const stars = world.state.challenge ? world.state.challenge.stars || 1 : 1;
+          const previous = progress[id];
+          const previousStars = typeof previous === 'number' ? previous : previous ? 1 : 0;
+          progress[id] = Math.max(previousStars, stars);
           saveProgress(progress);
-          announce('Challenge complete!');
+          announce(`Challenge complete! ${stars} star${stars === 1 ? '' : 's'} earned.`);
         }
         if (events.failedNow) {
           audio.jingle(false);

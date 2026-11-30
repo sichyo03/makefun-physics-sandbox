@@ -95,8 +95,14 @@ export const BALLOON_LIFT = 6000;
 /** Bomb: fuse seconds after play starts, blast radius and impulse strength. */
 export const BOMB = { fuse: 2.4, radius: 210, power: 950 };
 
-/** Motor wheel drive: target spin (rad/s) and how hard it pushes toward it. */
-export const MOTOR = { spin: 7.5, torque: 2.6 };
+/** Motor wheel drive: target spin magnitude (rad/s) and how hard it pushes toward it.
+ * Each motor carries its own direction (body.spinDir, +1 clockwise = drives right
+ * on the ground, -1 the other way; F flips the selected motor in build mode), so a
+ * cart can be built to drive either way and its rim arrow shows which. The push
+ * is strong enough that a loaded cart reaches driving speed in well under a second —
+ * at the old gentler push a two-motor cart still crawled at a third of its top speed
+ * after a full second, so motors read as decoration instead of drive. */
+export const MOTOR = { spin: 7.5, torque: 6.0 };
 
 /** Constraint stiffness per kind (0 = slack, 1 = rigid). Ropes only pull, never push. */
 export const CONSTRAINT_STIFFNESS = { rope: 0.92, spring: 0.16, weld: 0.96 };
@@ -153,6 +159,24 @@ export const PALETTE = {
 };
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+
+/**
+ * Star rating for a won challenge: the leaner the build, the more stars.
+ * Three stars at half the parts budget or fewer, two at three quarters,
+ * one for any win inside the budget — so every solved challenge invites
+ * a leaner rebuild.
+ */
+export function starLimits(budget) {
+  return { three: Math.ceil(budget * 0.5), two: Math.ceil(budget * 0.75) };
+}
+
+export function starsForParts(used, budget) {
+  if (!budget || budget <= 0) return 1;
+  const limits = starLimits(budget);
+  if (used <= limits.three) return 3;
+  if (used <= limits.two) return 2;
+  return 1;
+}
 
 /** Where challenge progress is kept between visits (this browser only). */
 export const PROGRESS_KEY = 'forgefall.progress';

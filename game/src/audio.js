@@ -1,4 +1,4 @@
-// Procedural WebAudio sounds: impact thuds scaled by collision strength, a soft click
+// Procedural WebAudio sounds: impact thuds scaled by collision speed, a soft click
 // for the toolbar, a pop, an explosion, and a short win jingle. No audio files —
 // everything is oscillators and filtered noise, created lazily on the first gesture.
 
@@ -30,17 +30,17 @@ export function createAudio() {
     return buffer;
   }
 
-  function thud(strength) {
+  function thud(speed) {
     if (muted || !ensure()) return;
     const now = ctx.currentTime;
     if (now - lastThud < 0.045) return;
     lastThud = now;
-    const gain = Math.min(0.6, 0.08 + strength * 0.05);
+    const gain = Math.min(0.6, 0.1 + speed * 0.0012);
     const source = ctx.createBufferSource();
     source.buffer = noiseBuffer(0.12);
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 220 + Math.min(500, strength * 40);
+    filter.frequency.value = 200 + Math.min(600, speed * 1.2);
     const amp = ctx.createGain();
     amp.gain.setValueAtTime(gain, now);
     amp.gain.exponentialRampToValueAtTime(0.001, now + 0.14);

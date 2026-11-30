@@ -18,24 +18,34 @@ function makeCanvas() {
 function paintWood(ctx, mat, random) {
   ctx.fillStyle = mat.base;
   ctx.fillRect(0, 0, SIZE, SIZE);
+  // Broad light/dark bands first, so the grain survives the contact-sheet
+  // shrink instead of averaging out to flat brown.
+  for (let i = 0; i < 5; i += 1) {
+    ctx.fillStyle = i % 2 === 0 ? mat.light : mat.dark;
+    ctx.globalAlpha = 0.16 + random() * 0.14;
+    ctx.fillRect(0, random() * SIZE, SIZE, 10 + random() * 18);
+  }
   for (let i = 0; i < 26; i += 1) {
     const y = random() * SIZE;
     ctx.strokeStyle = i % 3 === 0 ? mat.light : mat.grain;
-    ctx.globalAlpha = 0.25 + random() * 0.4;
-    ctx.lineWidth = 1 + random() * 2.4;
+    ctx.globalAlpha = 0.4 + random() * 0.45;
+    ctx.lineWidth = 1.4 + random() * 3;
     ctx.beginPath();
     ctx.moveTo(0, y);
     for (let x = 0; x <= SIZE; x += 16) ctx.lineTo(x, y + Math.sin(x * 0.08 + i) * 2.2 + (random() - 0.5) * 2);
     ctx.stroke();
   }
-  ctx.globalAlpha = 0.5;
+  ctx.globalAlpha = 0.75;
   for (let i = 0; i < 3; i += 1) {
     const x = random() * SIZE;
     const y = random() * SIZE;
     ctx.strokeStyle = mat.dark;
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.ellipse(x, y, 3 + random() * 4, 2 + random() * 3, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y, 4 + random() * 5, 3 + random() * 3.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(x, y, 1.8 + random() * 2, 1.4 + random() * 1.6, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
@@ -44,14 +54,17 @@ function paintWood(ctx, mat, random) {
 function paintStone(ctx, mat, random) {
   ctx.fillStyle = mat.base;
   ctx.fillRect(0, 0, SIZE, SIZE);
-  for (let i = 0; i < 900; i += 1) {
+  // Larger, stronger speckle: fine 1px grain averages to flat grey when
+  // the sheet shrinks, so the stone needs chunky contrast to read heavy.
+  for (let i = 0; i < 420; i += 1) {
     ctx.fillStyle = random() < 0.5 ? mat.dark : mat.light;
-    ctx.globalAlpha = 0.12 + random() * 0.3;
-    ctx.fillRect(random() * SIZE, random() * SIZE, 1 + random() * 2.4, 1 + random() * 2.4);
+    ctx.globalAlpha = 0.22 + random() * 0.38;
+    const s = 2 + random() * 4;
+    ctx.fillRect(random() * SIZE, random() * SIZE, s, s * (0.6 + random() * 0.6));
   }
-  ctx.globalAlpha = 0.55;
-  ctx.strokeStyle = mat.grain;
-  ctx.lineWidth = 1.2;
+  ctx.globalAlpha = 0.8;
+  ctx.strokeStyle = mat.dark;
+  ctx.lineWidth = 2;
   for (let i = 0; i < 4; i += 1) {
     let x = random() * SIZE;
     let y = random() * SIZE;
@@ -70,21 +83,34 @@ function paintStone(ctx, mat, random) {
 function paintMetal(ctx, mat, random) {
   ctx.fillStyle = mat.base;
   ctx.fillRect(0, 0, SIZE, SIZE);
+  // A diagonal sheen band, so metal catches the light differently from
+  // stone at a glance instead of reading as blue-grey stone.
+  const sheen = ctx.createLinearGradient(0, 0, SIZE, SIZE);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.20)');
+  sheen.addColorStop(0.45, 'rgba(255,255,255,0)');
+  sheen.addColorStop(0.62, 'rgba(0,0,0,0.14)');
+  sheen.addColorStop(1, 'rgba(255,255,255,0.10)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, SIZE, SIZE);
   for (let i = 0; i < 140; i += 1) {
     const y = random() * SIZE;
     ctx.strokeStyle = random() < 0.5 ? mat.light : mat.grain;
-    ctx.globalAlpha = 0.1 + random() * 0.22;
-    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.2 + random() * 0.32;
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(SIZE, y + (random() - 0.5) * 3);
     ctx.stroke();
   }
-  ctx.globalAlpha = 0.9;
-  ctx.fillStyle = mat.dark;
-  for (const [x, y] of [[10, 10], [SIZE - 10, 10], [10, SIZE - 10], [SIZE - 10, SIZE - 10]]) {
+  ctx.globalAlpha = 0.95;
+  for (const [x, y] of [[11, 11], [SIZE - 11, 11], [11, SIZE - 11], [SIZE - 11, SIZE - 11]]) {
+    ctx.fillStyle = mat.dark;
     ctx.beginPath();
-    ctx.arc(x, y, 3.4, 0, Math.PI * 2);
+    ctx.arc(x, y, 4.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = mat.light;
+    ctx.beginPath();
+    ctx.arc(x - 1.3, y - 1.3, 1.6, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;

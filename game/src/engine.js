@@ -43,6 +43,10 @@ function makeBody(spec) {
     dead: false,
     seed: spec.seed || 0,
     fuse: spec.kind === 'bomb' ? BOMB.fuse : 0,
+    // Motor drive direction: +1 spins clockwise (drives right on the
+    // ground), -1 the other way. Anything but an explicit -1 is +1, so
+    // every scene staged before flipping existed drives as it always did.
+    spinDir: spec.spinDir === -1 ? -1 : 1,
     friction: spec.friction !== undefined ? spec.friction : material.friction,
     restitution: spec.restitution !== undefined ? spec.restitution : material.restitution,
   };
@@ -316,7 +320,10 @@ function solveContact(a, b, hit, recordImpact, impacts) {
         applyImpulse(b, jt * tx, jt * ty, rbx, rby);
       }
       if (recordImpact && jn > 0.35) {
-        impacts.push({ x: hit.px, y: hit.py, strength: jn, a, b });
+        // strength is the normal impulse (mass-dependent: a resting stone
+        // reports tens every step); speed is the approach speed in px/s,
+        // which is what separates a real hit from a resting contact.
+        impacts.push({ x: hit.px, y: hit.py, strength: jn, speed: -vn, a, b });
       }
     }
   }
@@ -359,6 +366,25 @@ function solveConstraint(con, dt) {
   const nx = dx / dist;
   const ny = dy / dist;
   const error = dist - con.rest;
+  // A sleeping body does not integrate, so a constraint that keeps pulling
+  // on it would only pile velocity into it: a balloon welded to a sleeping
+  // payload stretched its weld 190px while the payload "gained" 2,765 px/s
+  // standing still, and a vehicle roped to the payload flew off without it.
+  // Strained constraints wake their sleepers instead — a weld pulled apart,
+  // a taut rope, a stretched spring, or a fast awake partner — so the held
+  // body moves with the build (or holds it down) predictably. Welds at rest
+  // (anchors coincident) and slack ropes leave sleepers asleep, so standing
+  // towers still sleep.
+  if (a.sleeping || b.sleeping) {
+    const fast = Math.hypot(a.vx, a.vy) > 46 || Math.hypot(b.vx, b.vy) > 46;
+    const strained = con.kind === 'weld' ? dist > 2 || fast
+      : con.kind === 'rope' ? error > 0
+        : Math.abs(error) > 4 || fast;
+    if (strained) {
+      wake(a);
+      wake(b);
+    }
+  }
   if (con.kind === 'rope') {
     if (error <= 0) return;
     solveConstraintAxis(a, b, pa, pb, nx, ny, (error * CONSTRAINT_STIFFNESS.rope * 0.14) / dt);
@@ -442,7 +468,7 @@ export function createEngine() {
         if (body.vy < -340) body.vy = -340;
       }
       if (body.kind === 'motor') {
-        body.av += (MOTOR.spin - body.av) * Math.min(1, MOTOR.torque * dt);
+        body.av += (MOTOR.spin * body.spinDir - body.av) * Math.min(1, MOTOR.torque * dt);
       }
       // Light air drag keeps chaos fair.
       body.vx *= 1 - 0.06 * dt;
@@ -518,18 +544,28 @@ export function createEngine() {
     }
     for (const impact of events.impacts) {
       for (const body of [impact.a, impact.b]) {
-        if (body.kind === 'balloon' && !body.dead && impact.strength > 16) {
+        // Violent means fast, not heavy: a resting contact reports approach
+        // speeds of 20-40 px/s whatever the mass, while a dropped or blasted
+        // body arrives at hundreds. Keying on impulse instead popped
+        // balloons and cut bomb fuses for merely touching the ground.
+        if (body.kind === 'balloon' && !body.dead && impact.speed > 320) {
           events.pops.push({ x: body.x, y: body.y });
           removeBody(body);
         }
-        if (body.kind === 'bomb' && !body.dead && impact.strength > 9) {
+        if (body.kind === 'bomb' && !body.dead && impact.speed > 300) {
           body.fuse = Math.min(body.fuse, 0.12);
         }
       }
     }
     // Retire bodies that left the world (fell into a pit, flew away).
+    // The top edge counts too: with no top bound a lone balloon ended
+    // 20s of play at y -6,187, still simulated every step and still
+    // counted against the parts budget, yet unreachable for delete or
+    // drag. Goal bodies (payload, orbs, tower) are exempt at the top —
+    // a payload ballooned off-screen falls back into play once its
+    // balloons retire, instead of vanishing with them.
     for (const body of bodies) {
-      if (!body.dead && !body.isStatic && (body.y > 1400 || body.x < -600 || body.x > 1900)) body.dead = true;
+      if (!body.dead && !body.isStatic && (body.y > 1400 || body.x < -600 || body.x > 1900 || (body.y < -600 && !body.role))) body.dead = true;
     }
     for (let i = bodies.length - 1; i >= 0; i -= 1) {
       if (bodies[i].dead) bodies.splice(i, 1);
